@@ -27,6 +27,9 @@ impl OverlayWindow {
             wparam: WPARAM,
             lparam: LPARAM,
         ) -> LRESULT {
+            if msg == windows::Win32::UI::WindowsAndMessaging::WM_DISPLAYCHANGE {
+                crate::refresh::display_changed();
+            }
             // SAFETY: Default window procedure safely handles all standard messages.
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
@@ -145,6 +148,36 @@ impl OverlayWindow {
         dst_x: i32,
         dst_y: i32,
     ) -> Result<(), PlatformError> {
+        self.present_frame_at(width, height, pixels, || (dst_x, dst_y))
+    }
+
+    /// Present a cursor-centred frame. Read the live screen point after rendering and DIB
+    /// conversion, immediately before UpdateLayeredWindow. Never substitute (0, 0) on failure.
+    pub fn present_cursor_frame(
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        sampled_hotspot: (i32, i32),
+    ) -> Result<(), PlatformError> {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+        self.present_frame_at(width, height, pixels, || {
+            let mut pt = POINT::default();
+            // SAFETY: writable POINT; this process is per-monitor DPI-aware.
+            let live = unsafe { GetCursorPos(&mut pt) }.ok().map(|_| (pt.x, pt.y));
+            cursor_origin(live, sampled_hotspot, width, height)
+        })
+    }
+
+    fn present_frame_at(
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        origin: impl FnOnce() -> (i32, i32),
+    ) -> Result<(), PlatformError> {
         use std::ffi::c_void;
         use std::mem::size_of;
         use windows::Win32::Foundation::{POINT, SIZE};
@@ -208,7 +241,6 @@ impl OverlayWindow {
 
         // SAFETY: Selecting our newly created DIB into `mem_dc`.
         let old_obj = unsafe { SelectObject(mem_dc, hbmp) };
-        let dst_pt = POINT { x: dst_x, y: dst_y };
         let src_pt = POINT { x: 0, y: 0 };
         let size = SIZE {
             cx: width as i32,
@@ -221,6 +253,8 @@ impl OverlayWindow {
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
 
+        let (dst_x, dst_y) = origin();
+        let dst_pt = POINT { x: dst_x, y: dst_y };
         // SAFETY: Updates the layered window with per-pixel alpha from `mem_dc`.
         let result = unsafe {
             UpdateLayeredWindow(
@@ -288,6 +322,16 @@ impl OverlayWindow {
         Ok(())
     }
 
+    pub fn present_cursor_frame(
+        &self,
+        _width: u32,
+        _height: u32,
+        _pixels: &[u8],
+        _sampled_hotspot: (i32, i32),
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
     pub fn present_rgba_premultiplied(
         &self,
         _width: u32,
@@ -325,4 +369,22 @@ pub fn pump_messages() -> bool {
 #[cfg(not(windows))]
 pub fn pump_messages() -> bool {
     true
+}
+
+#[cfg(any(windows, test))]
+fn cursor_origin(live: Option<(i32, i32)>, sampled: (i32, i32), width: u32, height: u32) -> (i32, i32) {
+    let (x, y) = live.unwrap_or(sampled);
+    (x - width as i32 / 2, y - height as i32 / 2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cursor_origin;
+
+    #[test]
+    fn presentation_follows_latest_hotspot_including_negative_monitor_coordinates() {
+        let old = (800, 400);
+        assert_eq!(cursor_origin(Some((-120, 30)), old, 256, 192), (-248, -66));
+        assert_eq!(cursor_origin(None, old, 256, 192), (672, 304));
+    }
 }
