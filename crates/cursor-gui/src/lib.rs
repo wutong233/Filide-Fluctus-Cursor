@@ -2856,7 +2856,7 @@ impl SettingsApp {
             }
             if !follow {
                 slider_label(ui, "自定义帧率上限（不超过当前屏幕）", tokens);
-                if ui.add(egui::DragValue::new(&mut self.config.max_fps).range(1..=10_000).suffix(" FPS")).changed() {
+                if ui.add(egui::DragValue::new(&mut self.config.max_fps).range(30..=10_000).suffix(" FPS")).changed() {
                     self.config.follow_display_refresh = Some(false);
                     self.dirty = true;
                 }

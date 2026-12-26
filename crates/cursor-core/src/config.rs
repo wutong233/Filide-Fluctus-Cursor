@@ -524,8 +524,16 @@ impl Config {
     /// Manual FPS is an optional cap, not a reason to render faster than the screen.
     pub fn active_frame_period(&self, screen_hz: f64) -> std::time::Duration {
         let hz = if self.follows_display_refresh() { screen_hz }
-            else { screen_hz.min(self.max_fps.max(1) as f64) };
+            else { screen_hz.min(self.max_fps.max(30) as f64) };
         std::time::Duration::from_secs_f64(1.0 / hz)
+    }
+
+    /// Keep input sampling and simulation at least 30 Hz even when the reported display
+    /// mode is unusually slow. Use a whole number of simulation steps per display period.
+    pub fn active_update_period(&self, screen_hz:f64) -> std::time::Duration {
+        let present=self.active_frame_period(screen_hz);
+        let subdivisions=(present.as_secs_f64()*30.0).ceil().max(1.0);
+        present.div_f64(subdivisions)
     }
 
     /// Returns the persisted motion ID bound to an event slot, if non-empty.
@@ -638,6 +646,12 @@ mod tests {
         assert_eq!(old_cap.active_frame_period(360.0), period(90.0));
         assert_eq!(old_cap.active_frame_period(59.94), period(59.94));
         assert_eq!(explicit.active_frame_period(240.0), period(144.0));
+        let too_low:super::Config=serde_json::from_str(r#"{"max_fps":1,"follow_display_refresh":false}"#).unwrap();
+        assert_eq!(too_low.active_frame_period(165.0),period(30.0));
+        assert_eq!(explicit.active_frame_period(5.0),period(5.0));
+        assert_eq!(explicit.active_update_period(5.0),period(30.0));
+        assert_eq!(factory.active_update_period(24.0),period(48.0));
+        assert_eq!(factory.active_update_period(360.0),period(360.0));
     }
 
     use super::Config;
