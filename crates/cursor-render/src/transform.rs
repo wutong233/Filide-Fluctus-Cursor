@@ -2,7 +2,7 @@ use cursor_core::{CursorKind, MotionSample, MotionStyle};
 use glam::Vec2;
 
 /// Per-frame visual transform computed from spring, inertia, and finder outputs.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrameTransform {
     pub hotspot: Vec2,
     pub drag_offset: Vec2,

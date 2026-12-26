@@ -132,6 +132,7 @@ pub fn elevate_request_signal_path(config_path: &Path) -> PathBuf {
 }
 
 struct SettingsApp {
+    theme_cache: Option<(ThemeVariant, [u8;3], egui::Theme, Md3Tokens)>,
     config: Config,
     config_path: PathBuf,
     packs_dir: PathBuf,
@@ -204,6 +205,7 @@ impl SettingsApp {
             None
         };
         Ok(Self {
+            theme_cache: None,
             config,
             config_path,
             packs_dir,
@@ -3117,7 +3119,17 @@ impl SettingsApp {
 
 impl eframe::App for SettingsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let tokens = apply_md3_theme(ctx, self.config.theme, self.config.cursor_seed_color);
+        let theme = self.config.theme;
+        let seed = self.config.cursor_seed_color;
+        let os_theme=ctx.theme();
+        let tokens = match self.theme_cache {
+            Some((old_theme,old_seed,old_os,tokens)) if old_theme==theme && old_seed==seed && old_os==os_theme => tokens,
+            _ => {
+                let tokens=apply_md3_theme(ctx,theme,seed);
+                self.theme_cache=Some((theme,seed,ctx.theme(),tokens));
+                tokens
+            }
+        };
         self.poll_pending_import(ctx);
         self.handle_file_drop(ctx, tokens);
         self.poll_fingerprint_capture(ctx);

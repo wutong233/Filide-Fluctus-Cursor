@@ -25,7 +25,9 @@ const MORPH_SAMPLES: usize = 64;
 /// - On `Wait` / `Progress`: drives the original aurora-green `stroke-dasharray` sweep.
 #[derive(Debug)]
 pub struct RigVectorRenderer {
-    pixmap: Pixmap,
+    pixmap: Option<Pixmap>,
+    last_pose: Option<(CursorKind, FrameTransform)>,
+    morph_cache: std::cell::RefCell<Option<MorphPair>>,
     theme: ThemeVariant,
     seed_color: [u8; 3],
     base_scale: f32,
@@ -41,7 +43,9 @@ impl RigVectorRenderer {
             RenderError::Backend(format!("failed to parse built-in .ffcpack: {err}"))
         })?;
         Ok(Self {
-            pixmap,
+            pixmap: Some(pixmap),
+            last_pose: None,
+            morph_cache: Default::default(),
             theme,
             seed_color: default_pack.palette.default_seed,
             base_scale: 1.0,
@@ -51,26 +55,35 @@ impl RigVectorRenderer {
     }
 
     pub fn set_theme(&mut self, theme: ThemeVariant) {
-        self.theme = theme;
+        if self.theme != theme {
+            self.theme = theme;
+            self.invalidate_render_cache();
+        }
     }
 
     pub fn set_seed_color(&mut self, seed_color: [u8; 3]) {
-        self.seed_color = seed_color;
+        if self.seed_color != seed_color {
+            self.seed_color = seed_color;
+            self.invalidate_render_cache();
+        }
     }
 
     /// Loads a single custom `.ffcpack` cursor pack; any missing cursor falls back to the built-in pack.
     pub fn set_pack(&mut self, pack: CursorPack) {
         self.extra_packs = vec![pack];
+        self.invalidate_render_cache();
     }
 
     /// Loads multiple custom `.ffcpack` cursor packs in order (later overrides earlier).
     pub fn set_packs(&mut self, packs: Vec<CursorPack>) {
         self.extra_packs = packs;
+        self.invalidate_render_cache();
     }
 
     /// Restores the built-in FIlide Cursor `.ffcpack` template.
     pub fn reset_default_pack(&mut self) {
         self.extra_packs.clear();
+        self.invalidate_render_cache();
     }
 
     /// Returns the highest-priority active pack (or the built-in pack if none are enabled).
@@ -171,15 +184,23 @@ impl RigVectorRenderer {
     }
 
     pub fn set_base_scale(&mut self, scale: f32) {
-        self.base_scale = scale.clamp(0.5, 8.0);
+        if self.base_scale != scale.clamp(0.5, 8.0) {
+            self.base_scale = scale.clamp(0.5, 8.0);
+            self.invalidate_render_cache();
+        }
+    }
+
+    fn invalidate_render_cache(&mut self) {
+        self.last_pose = None;
+        self.morph_cache.get_mut().take();
     }
 
     pub fn frame_size(&self) -> (u32, u32) {
-        (self.pixmap.width(), self.pixmap.height())
+        { let p=self.pixmap.as_ref().expect("frame"); (p.width(), p.height()) }
     }
 
     pub fn frame_pixels(&self) -> &[u8] {
-        self.pixmap.data()
+        self.pixmap.as_ref().expect("frame").data()
     }
 
     fn rotate_around(pt: Vec2, pivot: Vec2, angle_rad: f32) -> Vec2 {
@@ -461,11 +482,16 @@ impl RigVectorRenderer {
         };
         let is_radial = from.is_radial(from_kind) || to.is_radial(to_kind);
 
-        let (from_pts, from_style) =
-            extract_primary_contour(from, from_palette, self.seed_color, self.theme);
-        let (to_pts_raw, to_style) =
-            extract_primary_contour(to, to_palette, self.seed_color, self.theme);
-        let to_pts = align_cyclic(&from_pts, &to_pts_raw);
+        // Geometry and styles only change with pack, theme, seed, or source/destination.
+        // Keep just the most recent pair to cap memory for arbitrary cursor packs.
+        let mut morph_cache = self.morph_cache.borrow_mut();
+        if !morph_cache.as_ref().is_some_and(|m| m.kinds == (from_kind, to_kind)) {
+            let (from_pts, from_style) = extract_primary_contour(from, from_palette, self.seed_color, self.theme);
+            let (to_pts_raw, to_style) = extract_primary_contour(to, to_palette, self.seed_color, self.theme);
+            let to_pts = align_cyclic(&from_pts, &to_pts_raw);
+            *morph_cache = Some(MorphPair { kinds: (from_kind, to_kind), from_pts, to_pts, from_style, to_style });
+        }
+        let MorphPair { from_pts, to_pts, from_style, to_style, .. } = morph_cache.as_ref().expect("cached contour");
 
         let (shape_t, center_slide_t) = if transform.morph_by_center {
             let st = (tc / 0.68).clamp(0.0, 1.0);
@@ -549,6 +575,15 @@ impl RigVectorRenderer {
     }
 }
 
+#[derive(Debug)]
+struct MorphPair {
+    kinds: (CursorKind,CursorKind),
+    from_pts: Vec<Vec2>,
+    to_pts: Vec<Vec2>,
+    from_style: ContourStyle,
+    to_style: ContourStyle,
+}
+#[derive(Debug)]
 struct ContourStyle {
     fill: Option<[u8; 3]>,
     stroke: Option<[u8; 3]>,
@@ -741,71 +776,41 @@ fn align_cyclic(reference: &[Vec2], target: &[Vec2]) -> Vec<Vec2> {
 }
 
 impl CursorRenderer for RigVectorRenderer {
-    fn render_frame(
-        &mut self,
-        kind: CursorKind,
-        transform: &FrameTransform,
-    ) -> Result<(), RenderError> {
-        self.pixmap.fill(Color::TRANSPARENT);
+    fn render_frame(&mut self, kind: CursorKind, transform: &FrameTransform) -> Result<(), RenderError> {
+        let mut key = *transform;
+        // Time affects only dashed paths; every non-dashed unchanged pose is pixel-identical.
+        let dashed = |k| self.lookup_pack_cursor(k).or_else(|| self.lookup_pack_cursor(CursorKind::Normal))
+            .is_some_and(|(c,_)| c.shapes.iter().any(|s| s.dash.is_some()));
+        if !dashed(kind) && !transform.morph_from.is_some_and(dashed) { key.time_sec = 0.0; }
+        if self.last_pose == Some((kind,key)) { return Ok(()); }
+        let mut pixmap = self.pixmap.take().expect("initialized frame");
+        pixmap.fill(Color::TRANSPARENT);
+        self.render_into(&mut pixmap,kind,transform);
+        self.pixmap=Some(pixmap);
+        self.last_pose=Some((kind,key));
+        Ok(())
+    }
+}
 
-        let Some((cursor_ref, palette_ref)) = self
-            .lookup_pack_cursor(kind)
-            .or_else(|| self.lookup_pack_cursor(CursorKind::Normal))
-        else {
-            return Ok(());
-        };
-        let cursor = cursor_ref.clone();
-        let palette = palette_ref.clone();
-
-        let mut pixmap = std::mem::replace(
-            &mut self.pixmap,
-            Pixmap::new(1, 1).ok_or_else(|| RenderError::Backend("alloc".to_owned()))?,
-        );
-
-        if let Some(from_kind) = transform.morph_from {
-            if from_kind != kind {
-                if let Some((from_c, from_p)) = self.lookup_pack_cursor(from_kind) {
-                    let from_cursor = from_c.clone();
-                    let from_palette = from_p.clone();
-                    self.render_path_morph(
-                        &mut pixmap,
-                        &from_cursor,
-                        &from_palette,
-                        &cursor,
-                        &palette,
-                        from_kind,
-                        kind,
-                        transform,
-                    );
-                    self.pixmap = pixmap;
-                    return Ok(());
+impl RigVectorRenderer {
+    fn render_into(&self, pixmap: &mut Pixmap, kind: CursorKind, transform: &FrameTransform) {
+        let Some((cursor,palette))=self.lookup_pack_cursor(kind).or_else(||self.lookup_pack_cursor(CursorKind::Normal)) else {return;};
+        if let Some(from_kind)=transform.morph_from {
+            if from_kind !=kind {
+                if let Some((from_cursor,from_palette))=self.lookup_pack_cursor(from_kind) {
+                    self.render_path_morph(pixmap,from_cursor,from_palette,cursor,palette,from_kind,kind,transform);
+                    return;
                 }
             }
         }
-
-        let rig = cursor.resolved_rig();
-        let is_radial = cursor.is_radial(kind);
-        let [hx, hy] = cursor.hotspot;
-        let cx = pixmap.width() as f32 * 0.5;
-        let cy = pixmap.height() as f32 * 0.5;
-        let s = (transform.scale * self.base_scale).max(0.05);
-        let xf = Transform::from_translate(-hx, -hy)
-            .post_scale(s, s)
-            .post_translate(cx, cy);
-
-        self.draw_cursor_shapes(
-            &mut pixmap,
-            kind,
-            &cursor,
-            &palette,
-            rig,
-            is_radial,
-            transform,
-            xf,
-            1.0,
-        );
-        self.pixmap = pixmap;
-        Ok(())
+        let rig=cursor.resolved_rig();
+        let is_radial=cursor.is_radial(kind);
+        let [hx,hy]=cursor.hotspot;
+        let cx=pixmap.width() as f32*0.5;
+        let cy=pixmap.height() as f32*0.5;
+        let s=(transform.scale*self.base_scale).max(0.05);
+        let xf=Transform::from_translate(-hx,-hy).post_scale(s,s).post_translate(cx,cy);
+        self.draw_cursor_shapes(pixmap,kind,cursor,palette,rig,is_radial,transform,xf,1.0);
     }
 }
 
@@ -813,6 +818,26 @@ impl CursorRenderer for RigVectorRenderer {
 mod pack_invariant_tests {
     use super::*;
 
+    #[test]
+    fn pose_cache_invalidates_on_palette_and_dpi_changes_and_keeps_dash_animation() {
+        let mut r=RigVectorRenderer::new(96,96,ThemeVariant::Light).unwrap();
+        let t=FrameTransform::default();
+        r.render_frame(CursorKind::Normal,&t).unwrap();
+        let a=r.frame_pixels().to_vec();
+        r.render_frame(CursorKind::Normal,&t).unwrap();
+        assert_eq!(a,r.frame_pixels());
+        r.set_theme(ThemeVariant::Dark);
+        r.render_frame(CursorKind::Normal,&t).unwrap();
+        assert_ne!(a,r.frame_pixels());
+        let dark=r.frame_pixels().to_vec();
+        r.set_base_scale(1.75);
+        r.render_frame(CursorKind::Normal,&t).unwrap();
+        assert_ne!(dark,r.frame_pixels());
+        r.render_frame(CursorKind::Wait,&t).unwrap();
+        let wait=r.frame_pixels().to_vec();
+        r.render_frame(CursorKind::Wait,&FrameTransform{time_sec:0.24,..t}).unwrap();
+        assert_ne!(wait,r.frame_pixels());
+    }
     #[test]
     #[allow(clippy::expect_used)]
     fn builtin_pack_uses_semantic_tokens_and_matching_dash_perimeters() {
