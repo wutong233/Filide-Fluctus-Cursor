@@ -17,6 +17,7 @@ tracing.workspace = true
 version = "0.58"
 features = [
     "Win32_Foundation",
+    "Win32_Devices_Display",
     "Win32_Graphics_Gdi",
     "Win32_Media",
     "Win32_Security",

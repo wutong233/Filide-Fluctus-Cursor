@@ -462,6 +462,9 @@ pub struct Config {
     pub associate_ffcpack: bool,
     #[serde(default = "default_true")]
     pub associate_ffmpack: bool,
+    /// None means an old config: migrate the factory 144 Hz but preserve custom caps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_display_refresh: Option<bool>,
     pub max_fps: u32,
     pub idle_sleep_after_ms: u64,
     pub inertia: InertiaConfig,
@@ -499,6 +502,7 @@ impl Default for Config {
             launch_on_startup: false,
             associate_ffcpack: true,
             associate_ffmpack: true,
+            follow_display_refresh: Some(true),
             max_fps: 144,
             idle_sleep_after_ms: 120,
             inertia: InertiaConfig::default(),
@@ -513,6 +517,17 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn follows_display_refresh(&self) -> bool {
+        self.follow_display_refresh.unwrap_or(self.max_fps == 144)
+    }
+
+    /// Manual FPS is an optional cap, not a reason to render faster than the screen.
+    pub fn active_frame_period(&self, screen_hz: f64) -> std::time::Duration {
+        let hz = if self.follows_display_refresh() { screen_hz }
+            else { screen_hz.min(self.max_fps.max(1) as f64) };
+        std::time::Duration::from_secs_f64(1.0 / hz)
+    }
+
     /// Returns the persisted motion ID bound to an event slot, if non-empty.
     pub fn bound_motion_id(&self, slot: &str) -> Option<&str> {
         self.motion_bindings
@@ -613,6 +628,18 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn monitor_refresh_migration_and_manual_cap() {
+        let factory: super::Config = serde_json::from_str(r#"{"max_fps":144}"#).unwrap();
+        let old_cap: super::Config = serde_json::from_str(r#"{"max_fps":90}"#).unwrap();
+        let explicit: super::Config = serde_json::from_str(r#"{"max_fps":144,"follow_display_refresh":false}"#).unwrap();
+        let period = |hz| std::time::Duration::from_secs_f64(1.0/hz);
+        assert_eq!(factory.active_frame_period(540.0), period(540.0));
+        assert_eq!(old_cap.active_frame_period(360.0), period(90.0));
+        assert_eq!(old_cap.active_frame_period(59.94), period(59.94));
+        assert_eq!(explicit.active_frame_period(240.0), period(144.0));
+    }
+
     use super::Config;
 
     #[test]

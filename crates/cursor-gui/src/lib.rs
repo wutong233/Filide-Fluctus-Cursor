@@ -2816,12 +2816,17 @@ impl SettingsApp {
 
         md3_card(ui, tokens, |ui| {
             section_caption(ui, "性能与避让", tokens);
-            slider_label(ui, "刷新率上限 (FPS)", tokens);
-            if ui
-                .add(egui::Slider::new(&mut self.config.max_fps, 30..=240).suffix(" Hz"))
-                .changed()
-            {
+            let mut follow = self.config.follows_display_refresh();
+            if md3_switch_row(ui, "跟随显示器刷新率", "跟随鼠标所在屏幕；静止时仍会休眠", &mut follow, tokens) {
+                self.config.follow_display_refresh = Some(follow);
                 self.dirty = true;
+            }
+            if !follow {
+                slider_label(ui, "自定义帧率上限（不超过当前屏幕）", tokens);
+                if ui.add(egui::DragValue::new(&mut self.config.max_fps).range(1..=10_000).suffix(" FPS")).changed() {
+                    self.config.follow_display_refresh = Some(false);
+                    self.dirty = true;
+                }
             }
             slider_label(ui, "静止休眠延迟", tokens);
             if ui
