@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod perf_probe;
 mod logging;
 mod runtime;
 mod settings;
@@ -128,6 +129,10 @@ fn run_dump_fingerprints(args: &[String]) -> Result<()> {
 fn main() -> Result<()> {
     cursor_platform_win::dpi::enable_per_monitor_dpi_awareness();
     let args: Vec<String> = std::env::args().collect();
+
+    if let Some(out) = parse_arg(&args, "--perf-probe") {
+        return perf_probe::run(std::path::Path::new(&out));
+    }
 
     // Subcommand 1: crash-recovery guard mode (runs alongside main process).
     if args.iter().any(|a| a == "--guard") {

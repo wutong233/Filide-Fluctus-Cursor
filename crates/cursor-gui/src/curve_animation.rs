@@ -1,0 +1,461 @@
+//! Compact, on-demand cursor preview paired with the existing response-curve controls.
+use crate::md3_theme::Md3Tokens;
+use cursor_core::{
+    ButtonAction, CursorKind, InertiaConfig, MotionCurve, MotionStyle, ScrollAnimConfig,
+    ScrollSpinner, Spring1D, ThemeVariant, TransitionAnimator, TransitionConfig, VisualInertia,
+};
+use cursor_render::{CursorRenderer, FrameTransform, RigVectorRenderer};
+use eframe::egui::{self, ColorImage, CornerRadius, Stroke};
+use std::collections::HashMap;
+use std::time::Duration;
+
+const SIDE: usize = 96;
+const HZ: f64 = 30.0;
+const RUN: f64 = 1.6;
+
+#[derive(Debug, Clone)]
+pub enum Demo {
+    Move(InertiaConfig),
+    Switch(TransitionConfig),
+    Click {
+        curve: MotionCurve,
+        action: ButtonAction,
+        strength: f32,
+        rebound: f32,
+    },
+    Scroll(ScrollAnimConfig),
+    Response(MotionCurve),
+}
+
+impl Demo {
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Move(_) => "移动与停止",
+            Self::Switch(_) => "状态切换",
+            Self::Click { .. } => "按下与回弹",
+            Self::Scroll(_) => "滚动响应",
+            Self::Response(_) => "参数曲线演示",
+        }
+    }
+
+    // Evaluate the same runtime simulation at fixed 120 Hz steps, independent of GUI paint rate.
+    fn pose(
+        &self,
+        seconds: f64,
+        renderer: &RigVectorRenderer,
+    ) -> (CursorKind, FrameTransform, f32) {
+        let step = 1. / 120.;
+        let frames = (seconds / step as f64).round().min(240.) as usize;
+        let mut t = FrameTransform::default();
+        t.time_sec = seconds;
+        match self {
+            Self::Move(cfg) => {
+                let mut inertia = VisualInertia::default();
+                let (omega, damping) = cfg.curve.spring_tuning();
+                let mut angle = 0f32;
+                let mut angle_vel = 0f32;
+                let front = -renderer.cursor_rig(CursorKind::Normal).axis;
+                let rest_ang = front.y.atan2(front.x);
+                let target_angle = -rest_ang;
+                for i in 0..frames {
+                    let moving = i < 48;
+                    let mut vel = FrameTransform::default().drag_offset;
+                    if moving {
+                        vel.x = 850.;
+                    }
+                    inertia.step_tuned(vel, step, cfg.response_speed * omega, damping);
+                    if cfg.style == MotionStyle::FollowHeading {
+                        let target = if moving {
+                            target_angle
+                        } else if cfg.heading_hold {
+                            angle
+                        } else {
+                            0.
+                        };
+                        let diff = (target - angle + std::f32::consts::PI)
+                            .rem_euclid(std::f32::consts::TAU)
+                            - std::f32::consts::PI;
+                        let w = (cfg.response_speed * omega).clamp(4., 32.);
+                        angle_vel += (diff * w * w - angle_vel * 2. * damping * w) * step;
+                        angle += angle_vel * step;
+                    }
+                }
+                t.drag_offset = inertia.resolve_drag_offset(cfg.strength, cfg.max_drag_px);
+                t.motion_style = cfg.style;
+                t.angle_rad = angle;
+                (
+                    CursorKind::Normal,
+                    t,
+                    ((seconds / 0.4).min(1.) as f32 - 0.5) * 30.,
+                )
+            }
+            Self::Switch(cfg) => {
+                let mut cfg = cfg.clone();
+                cfg.enabled = true;
+                let mut animator = TransitionAnimator::new(CursorKind::Normal);
+                let mut tr = animator.update(CursorKind::Normal, 0., &cfg);
+                for i in 0..frames {
+                    let kind = if i < 16 {
+                        CursorKind::Normal
+                    } else if i < 104 {
+                        CursorKind::Text
+                    } else {
+                        CursorKind::Normal
+                    };
+                    tr = animator.update(kind, step, &cfg);
+                }
+                t.switch_scale = tr.scale_xy;
+                t.morph_from = tr.morph_from;
+                t.morph_t = tr.morph_t;
+                t.opacity = tr.opacity;
+                t.morph_by_center = cfg.morph_by_center;
+                t.switch_progress = animator.progress(&cfg);
+                (tr.kind, t, 0.)
+            }
+            Self::Click {
+                curve,
+                action,
+                strength,
+                rebound,
+            } => {
+                let (omega, damp) = curve.spring_tuning();
+                let mut spring = Spring1D::new(0.);
+                for i in 0..frames {
+                    let held = (14..39).contains(&i);
+                    spring.step(
+                        f32::from(held),
+                        step,
+                        30. * omega,
+                        (damp - rebound.clamp(0., 4.) * 0.1).clamp(0.32, 1.),
+                    );
+                }
+                let value = spring.value * strength.clamp(0., 2.);
+                match action {
+                    ButtonAction::Primary => t.primary_press = value,
+                    ButtonAction::Squeeze => t.squeeze_press = value,
+                    ButtonAction::Secondary => t.secondary_press = value,
+                    ButtonAction::RotateTap => t.rotate_tap_press = value,
+                    ButtonAction::None => {}
+                }
+                (CursorKind::Normal, t, 0.)
+            }
+            Self::Scroll(cfg) => {
+                let mut cfg = cfg.clone();
+                cfg.enabled = true;
+                let mut spinner = ScrollSpinner::default();
+                for i in 0..frames {
+                    if i == 14 {
+                        spinner.impulse(120, &cfg);
+                    }
+                    spinner.step_with_return(step, &cfg, i > 48 && cfg.auto_return);
+                }
+                t.angle_rad = spinner.angle_rad();
+                (CursorKind::Normal, t, 0.)
+            }
+            Self::Response(curve) => {
+                // External schema curves do not necessarily control spring/shape channels.
+                // Show the exact analytical easing as a response demonstration, not a fake pack.
+                let u = ((seconds - 0.10) / 0.8).clamp(0., 1.) as f32;
+                let y = curve.easing().sample(u);
+                (CursorKind::Normal, t, (y - 0.5) * 36.)
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Tile {
+    signature: String,
+    start: f64,
+    seen: u64,
+    frame: i32,
+    texture: Option<egui::TextureHandle>,
+    offset: f32,
+}
+#[derive(Clone, Default)]
+struct Tiles(HashMap<egui::Id, Tile>);
+fn cache_id() -> egui::Id {
+    egui::Id::new("response_curve_preview_cache")
+}
+
+/// Only visible cards render. Expired cards release their small textures on subsequent GUI frames.
+pub fn prune(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Tiles>(cache_id())
+            .0
+            .retain(|_, v| pass.saturating_sub(v.seen) <= 1);
+    });
+}
+
+pub fn show(
+    ui: &mut egui::Ui,
+    id: &str,
+    demo: Demo,
+    renderer: &mut RigVectorRenderer,
+    theme: ThemeVariant,
+    seed: [u8; 3],
+    tokens: Md3Tokens,
+) {
+    let width = ui.available_width().clamp(80., 290.);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 68.), egui::Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let now = ui.input(|i| i.time);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let id = ui.id().with(id).with("cursor-animation");
+    let signature = format!("{demo:?}:{theme:?}:{seed:?}");
+    let mut all = ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<Tiles>(cache_id()))
+        .unwrap_or_default();
+    if all.0.len() >= 6 && !all.0.contains_key(&id) {
+        if let Some(old) = all
+            .0
+            .iter()
+            .min_by(|a, b| a.1.seen.cmp(&b.1.seen))
+            .map(|(id, _)| *id)
+        {
+            all.0.remove(&old);
+        }
+    }
+    let tile = all.0.entry(id).or_insert_with(|| Tile {
+        signature: signature.clone(),
+        start: now,
+        seen: pass,
+        frame: -1,
+        texture: None,
+        offset: 0.,
+    });
+    // A finite demonstration auto-plays on entry or any change, then stops; click to replay.
+    if tile.signature != signature || response.clicked() {
+        tile.signature = signature;
+        tile.start = now;
+        tile.frame = -1;
+    }
+    tile.seen = pass;
+    let elapsed = (now - tile.start).clamp(0., RUN);
+    let frame = (elapsed * HZ) as i32;
+    if frame != tile.frame || tile.texture.is_none() {
+        renderer.set_theme(theme);
+        renderer.set_seed_color(seed);
+        renderer.set_base_scale(1.32);
+        let (kind, pose, offset) = demo.pose(frame as f64 / HZ, renderer);
+        if renderer.render_frame(kind, &pose).is_ok() {
+            let (w, h) = renderer.frame_size();
+            // Reuse the actual preview renderer (including selected packs), upload only a center tile.
+            // 96x96 is a magnified logical demonstration; presentation is fully independent of desktop.
+            if w as usize >= SIDE && h as usize >= SIDE {
+                let mut rgba = Vec::with_capacity(SIDE * SIDE * 4);
+                let left = (w as usize - SIDE) / 2;
+                let top = (h as usize - SIDE) / 2;
+                for y in top..top + SIDE {
+                    let i = (y * w as usize + left) * 4;
+                    rgba.extend_from_slice(&renderer.frame_pixels()[i..i + SIDE * 4]);
+                }
+                let image = ColorImage::from_rgba_premultiplied([SIDE, SIDE], &rgba);
+                if let Some(tex) = tile.texture.as_mut() {
+                    tex.set(image, egui::TextureOptions::LINEAR);
+                } else {
+                    tile.texture = Some(ui.ctx().load_texture(
+                        format!("curve-{id:?}"),
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ));
+                }
+                tile.frame = frame;
+                tile.offset = offset;
+            }
+        }
+    }
+    let p = ui.painter().with_clip_rect(rect);
+    p.rect_filled(rect, CornerRadius::same(14), tokens.surface_container);
+    p.rect_stroke(
+        rect,
+        CornerRadius::same(14),
+        Stroke::new(1_f32, tokens.outline_variant),
+        egui::StrokeKind::Inside,
+    );
+    let area = egui::Rect::from_min_size(
+        rect.min + egui::vec2(4., 4.),
+        egui::vec2(100f32.min(rect.width() - 8.), 60.),
+    );
+    let ctr = area.center() + egui::vec2(tile.offset, 0.);
+    p.line_segment(
+        [area.left_center(), area.right_center()],
+        Stroke::new(1_f32, tokens.outline_variant),
+    );
+    if let Some(tex) = &tile.texture {
+        let img = egui::Rect::from_center_size(ctr, egui::vec2(68., 68.));
+        p.with_clip_rect(area).image(
+            tex.id(),
+            img,
+            egui::Rect::from_min_max(egui::pos2(0., 0.), egui::pos2(1., 1.)),
+            egui::Color32::WHITE,
+        );
+    }
+    if rect.width() > 160. {
+        let x = area.right() + 8.;
+        p.text(
+            egui::pos2(x, rect.top() + 13.),
+            egui::Align2::LEFT_TOP,
+            demo.description(),
+            egui::FontId::proportional(12.5),
+            tokens.on_surface,
+        );
+        p.text(
+            egui::pos2(x, rect.top() + 35.),
+            egui::Align2::LEFT_TOP,
+            "动画预览 · 点击重播",
+            egui::FontId::proportional(11.),
+            tokens.on_surface_variant,
+        );
+    }
+    let _ = response.on_hover_text("点击重播曲线动画");
+    if elapsed < RUN {
+        ui.ctx().request_repaint_after(Duration::from_millis(33));
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(cache_id(), all));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Optional contact sheet source; the frames use this exact widget's simulator and renderer.
+    #[test]
+    #[ignore = "writes a developer-only preview sample in the supplied directory"]
+    fn export_curve_frames() {
+        let out = std::path::PathBuf::from(
+            std::env::var_os("FILIDE_PREVIEW_DIR").expect("output directory"),
+        );
+        std::fs::create_dir_all(&out).unwrap();
+        let mut r = RigVectorRenderer::new(96, 96, ThemeVariant::Light).unwrap();
+        r.set_base_scale(1.32);
+        let demos = [
+            ("move", Demo::Move(InertiaConfig::default())),
+            ("switch", Demo::Switch(TransitionConfig::default())),
+            (
+                "click",
+                Demo::Click {
+                    curve: MotionCurve::SpringBouncy,
+                    action: ButtonAction::Primary,
+                    strength: 1.,
+                    rebound: 1.,
+                },
+            ),
+            ("scroll", Demo::Scroll(ScrollAnimConfig::default())),
+            ("parameter", Demo::Response(MotionCurve::SpringBouncy)),
+        ];
+        for (kind, demo) in demos {
+            for (i, t) in [0., 0.15, 0.25, 0.38, 0.55, 0.85, 1.25, 1.60]
+                .into_iter()
+                .enumerate()
+            {
+                let (k, pose, offset) = demo.pose(t, &r);
+                r.render_frame(k, &pose).unwrap();
+                std::fs::write(out.join(format!("{kind}-{i}.rgba")), r.frame_pixels()).unwrap();
+                std::fs::write(out.join(format!("{kind}-{i}.txt")), offset.to_string()).unwrap();
+            }
+        }
+    }
+    #[test]
+    fn settled_visible_card_does_not_restart_after_slow_ui_refresh() {
+        let ctx = egui::Context::default();
+        let mut r = RigVectorRenderer::new(320, 320, ThemeVariant::Light).unwrap();
+        let tokens = Md3Tokens::for_theme(ThemeVariant::Light, [5, 150, 105]);
+        for seconds in [0., 1.8, 2.5, 3.3] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    time: Some(seconds),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(320., 200.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    prune(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        show(
+                            ui,
+                            "test",
+                            Demo::Response(MotionCurve::SpringSnappy),
+                            &mut r,
+                            ThemeVariant::Light,
+                            [5, 150, 105],
+                            tokens,
+                        );
+                    });
+                },
+            );
+        }
+        let tiles = ctx.data(|d| d.get_temp::<Tiles>(cache_id())).unwrap();
+        assert_eq!(tiles.0.len(), 1);
+        assert_eq!(tiles.0.values().next().unwrap().frame, (RUN * HZ) as i32);
+    }
+    #[test]
+    fn curve_changes_the_actual_click_spring() {
+        let r = RigVectorRenderer::new(320, 320, ThemeVariant::Light).unwrap();
+        let a = Demo::Click {
+            curve: MotionCurve::Linear,
+            action: ButtonAction::Primary,
+            strength: 1.,
+            rebound: 1.,
+        };
+        let b = Demo::Click {
+            curve: MotionCurve::SpringBouncy,
+            action: ButtonAction::Primary,
+            strength: 1.,
+            rebound: 1.,
+        };
+        assert_ne!(
+            a.pose(0.27, &r).1.primary_press,
+            b.pose(0.27, &r).1.primary_press
+        );
+    }
+    #[test]
+    fn all_response_previews_paint_within_small_screen() {
+        let ctx = egui::Context::default();
+        let mut r = RigVectorRenderer::new(320, 320, ThemeVariant::Dark).unwrap();
+        let tokens = Md3Tokens::for_theme(ThemeVariant::Dark, [5, 150, 105]);
+        let demos = [
+            Demo::Move(InertiaConfig::default()),
+            Demo::Switch(TransitionConfig::default()),
+            Demo::Click {
+                curve: MotionCurve::SpringSnappy,
+                action: ButtonAction::Squeeze,
+                strength: 1.,
+                rebound: 1.,
+            },
+            Demo::Scroll(ScrollAnimConfig::default()),
+            Demo::Response(MotionCurve::SpringBouncy),
+        ];
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320., 480.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    for (i, d) in demos.iter().enumerate() {
+                        show(
+                            ui,
+                            &i.to_string(),
+                            d.clone(),
+                            &mut r,
+                            ThemeVariant::Dark,
+                            [5, 150, 105],
+                            tokens,
+                        );
+                    }
+                });
+            },
+        );
+        assert!(!output.shapes.is_empty());
+        assert!(output.textures_delta.set.len() >= 5);
+    }
+}

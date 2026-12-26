@@ -242,13 +242,16 @@ pub fn curve_preview(ui: &mut egui::Ui, curve: MotionCurve, tokens: Md3Tokens) {
     let inner_h = (rect.height() - pad_y * 2.0).max(1.0);
     let easing = curve.easing();
 
+    let y_px = |y:f32| rect.bottom()-pad_y - ((y+0.2)/1.55)*inner_h;
+    painter.line_segment([egui::pos2(rect.left()+pad_x,y_px(1.0)),egui::pos2(rect.right()-pad_x,y_px(1.0))],
+        Stroke::new(0.7_f32,tokens.outline_variant));
     let steps = 20;
     let mut pts = Vec::with_capacity(steps + 1);
     for i in 0..=steps {
         let u = i as f32 / steps as f32;
         let y = easing.sample(u).clamp(-0.2, 1.35);
         let px = rect.left() + pad_x + u * inner_w;
-        let py = rect.bottom() - pad_y - y.clamp(0.0, 1.0) * inner_h * 0.88;
+        let py = y_px(y);
         pts.push(egui::pos2(px, py));
     }
     painter.add(egui::Shape::line(pts, Stroke::new(1.8_f32, tokens.primary)));
