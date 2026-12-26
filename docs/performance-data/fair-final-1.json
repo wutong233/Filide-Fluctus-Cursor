@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "case": "idle",
+      "cpu_ms": 0.0,
+      "first_frame_ms": 0.7944,
+      "n": 120,
+      "pixel_hash": "6a13f0684da11fc5",
+      "private": 2789376,
+      "render_ms": 0.011799999999999982,
+      "submit_ms": 6.613999999999997,
+      "wall_ms": 6.6457,
+      "ws": 12218368
+    },
+    {
+      "case": "normal",
+      "cpu_ms": 31.25,
+      "first_frame_ms": 0.0832,
+      "n": 360,
+      "pixel_hash": "b050ac5e597ecbc5",
+      "private": 2822144,
+      "render_ms": 12.229599999999998,
+      "submit_ms": 24.725299999999994,
+      "wall_ms": 37.0262,
+      "ws": 12935168
+    },
+    {
+      "case": "morph",
+      "cpu_ms": 62.5,
+      "first_frame_ms": 0.1804,
+      "n": 360,
+      "pixel_hash": "99ea60dcc22c43f4",
+      "private": 3186688,
+      "render_ms": 28.411099999999994,
+      "submit_ms": 27.350899999999978,
+      "wall_ms": 55.8384,
+      "ws": 13328384
+    },
+    {
+      "case": "wait",
+      "cpu_ms": 46.875,
+      "first_frame_ms": 0.8385,
+      "n": 360,
+      "pixel_hash": "7419dfeaffebc56c",
+      "private": 3174400,
+      "render_ms": 20.584400000000002,
+      "submit_ms": 23.760899999999996,
+      "wall_ms": 44.4158,
+      "ws": 27844608
+    },
+    {
+      "case": "mixed",
+      "cpu_ms": 46.875,
+      "first_frame_ms": 0.0436,
+      "n": 360,
+      "pixel_hash": "37908e89e31d5cee",
+      "private": 3211264,
+      "render_ms": 19.72440000000001,
+      "submit_ms": 28.724599999999995,
+      "wall_ms": 48.5312,
+      "ws": 29097984
+    },
+    {
+      "case": "gui_colors",
+      "cpu_ms": 0.0,
+      "n": 360,
+      "private": 3170304,
+      "signature": 11880,
+      "wall_ms": 0.26449999999999996,
+      "ws": 27652096
+    },
+    {
+      "case": "paced_165",
+      "cpu_ms": 93.75,
+      "n": 330,
+      "private": 3166208,
+      "wall_ms": 2000.1563999999998,
+      "ws": 27705344
+    },
+    {
+      "case": "no_redraw_idle",
+      "cpu_ms": 15.625,
+      "n": 0,
+      "private": 3166208,
+      "wall_ms": 2206.0459,
+      "ws": 27684864
+    }
+  ],
+  "init_ms": 1.8114,
+  "init_private": 2768896,
+  "init_ws": 11722752,
+  "startup_private": 2072576,
+  "startup_ws": 10387456
+}

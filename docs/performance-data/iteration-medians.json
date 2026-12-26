@@ -1,0 +1,646 @@
+{
+  "baseline": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.8365,
+        "wall_ms": 106.82369999999999,
+        "cpu_ms": 109.375,
+        "render_ms": 72.12659999999998,
+        "submit_ms": 34.6597,
+        "ws": 11939840,
+        "private": 2781184,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.5687,
+        "wall_ms": 324.5762,
+        "cpu_ms": 312.5,
+        "render_ms": 217.6829,
+        "submit_ms": 106.78580000000001,
+        "ws": 12042240,
+        "private": 2797568,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 1.6291,
+        "wall_ms": 609.3919,
+        "cpu_ms": 593.75,
+        "render_ms": 497.08270000000033,
+        "submit_ms": 112.18170000000006,
+        "ws": 12320768,
+        "private": 3117056,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 1.0689,
+        "wall_ms": 475.54449999999997,
+        "cpu_ms": 468.75,
+        "render_ms": 373.4354999999999,
+        "submit_ms": 103.24860000000004,
+        "ws": 12365824,
+        "private": 3125248,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.4823,
+        "wall_ms": 408.7749,
+        "cpu_ms": 406.25,
+        "render_ms": 305.35869999999977,
+        "submit_ms": 103.31030000000003,
+        "ws": 12439552,
+        "private": 3153920,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 84.39009999999999,
+        "cpu_ms": 93.75,
+        "ws": 12439552,
+        "private": 3153920,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.4247999999998,
+        "cpu_ms": 375.0,
+        "ws": 12574720,
+        "private": 3153920,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2213.5490999999997,
+        "cpu_ms": 31.25,
+        "ws": 12578816,
+        "private": 3153920,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "round1": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.7701,
+        "wall_ms": 34.1781,
+        "cpu_ms": 31.25,
+        "render_ms": 0.023799999999999967,
+        "submit_ms": 34.115199999999994,
+        "ws": 11907072,
+        "private": 2740224,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.09380000000000001,
+        "wall_ms": 121.7844,
+        "cpu_ms": 125.0,
+        "render_ms": 15.961399999999996,
+        "submit_ms": 105.69769999999998,
+        "ws": 12005376,
+        "private": 2768896,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 0.1391,
+        "wall_ms": 145.3107,
+        "cpu_ms": 156.25,
+        "render_ms": 35.95650000000002,
+        "submit_ms": 109.23860000000002,
+        "ws": 12361728,
+        "private": 3112960,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.8552,
+        "wall_ms": 120.357,
+        "cpu_ms": 125.0,
+        "render_ms": 22.670999999999985,
+        "submit_ms": 98.01200000000009,
+        "ws": 12378112,
+        "private": 3112960,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.0415,
+        "wall_ms": 120.1656,
+        "cpu_ms": 125.0,
+        "render_ms": 23.146199999999997,
+        "submit_ms": 96.9009,
+        "ws": 12402688,
+        "private": 3133440,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 0.2608,
+        "cpu_ms": 0.0,
+        "ws": 12386304,
+        "private": 3133440,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.3615,
+        "cpu_ms": 171.875,
+        "ws": 12488704,
+        "private": 3072000,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2209.4055,
+        "cpu_ms": 15.625,
+        "ws": 12496896,
+        "private": 3072000,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "round2": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.7467,
+        "wall_ms": 9.940900000000001,
+        "cpu_ms": 0.0,
+        "render_ms": 0.012699999999999987,
+        "submit_ms": 9.905400000000006,
+        "ws": 11333632,
+        "private": 2744320,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.0775,
+        "wall_ms": 48.7381,
+        "cpu_ms": 46.875,
+        "render_ms": 13.823400000000005,
+        "submit_ms": 34.83059999999999,
+        "ws": 11833344,
+        "private": 2781184,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 0.1469,
+        "wall_ms": 64.2916,
+        "cpu_ms": 62.5,
+        "render_ms": 29.71770000000002,
+        "submit_ms": 34.494600000000005,
+        "ws": 11935744,
+        "private": 3108864,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.7966,
+        "wall_ms": 52.6448,
+        "cpu_ms": 46.875,
+        "render_ms": 21.13110000000001,
+        "submit_ms": 31.441999999999993,
+        "ws": 11927552,
+        "private": 3145728,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.0423,
+        "wall_ms": 65.8068,
+        "cpu_ms": 62.5,
+        "render_ms": 23.13709999999999,
+        "submit_ms": 42.28640000000001,
+        "ws": 12468224,
+        "private": 3112960,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 0.27320000000000005,
+        "cpu_ms": 0.0,
+        "ws": 11816960,
+        "private": 3170304,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.2971,
+        "cpu_ms": 156.25,
+        "ws": 11948032,
+        "private": 3166208,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2202.7075,
+        "cpu_ms": 15.625,
+        "ws": 11952128,
+        "private": 3166208,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "round3": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.837,
+        "wall_ms": 6.7343,
+        "cpu_ms": 0.0,
+        "render_ms": 0.012499999999999985,
+        "submit_ms": 6.703400000000001,
+        "ws": 11341824,
+        "private": 2748416,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.1027,
+        "wall_ms": 36.443400000000004,
+        "cpu_ms": 46.875,
+        "render_ms": 12.071800000000012,
+        "submit_ms": 24.348300000000016,
+        "ws": 12079104,
+        "private": 2793472,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 0.1395,
+        "wall_ms": 59.674,
+        "cpu_ms": 62.5,
+        "render_ms": 30.30809999999996,
+        "submit_ms": 29.286599999999975,
+        "ws": 12505088,
+        "private": 3141632,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.8341000000000001,
+        "wall_ms": 56.0214,
+        "cpu_ms": 46.875,
+        "render_ms": 25.578600000000026,
+        "submit_ms": 30.325700000000033,
+        "ws": 12034048,
+        "private": 3129344,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.039400000000000004,
+        "wall_ms": 61.467099999999995,
+        "cpu_ms": 62.5,
+        "render_ms": 25.7149,
+        "submit_ms": 35.61629999999999,
+        "ws": 13324288,
+        "private": 3186688,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 0.2834,
+        "cpu_ms": 0.0,
+        "ws": 11816960,
+        "private": 3145728,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.2624,
+        "cpu_ms": 93.75,
+        "ws": 11960320,
+        "private": 3141632,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2229.7131,
+        "cpu_ms": 15.625,
+        "ws": 11964416,
+        "private": 3141632,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "round4": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.7593,
+        "wall_ms": 6.837000000000001,
+        "cpu_ms": 15.625,
+        "render_ms": 0.009999999999999995,
+        "submit_ms": 6.8091,
+        "ws": 11243520,
+        "private": 2764800,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.11510000000000001,
+        "wall_ms": 47.2142,
+        "cpu_ms": 46.875,
+        "render_ms": 15.257999999999992,
+        "submit_ms": 31.858000000000008,
+        "ws": 11956224,
+        "private": 2793472,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 0.14889999999999998,
+        "wall_ms": 61.2342,
+        "cpu_ms": 62.5,
+        "render_ms": 31.45699999999998,
+        "submit_ms": 29.683800000000016,
+        "ws": 12382208,
+        "private": 3158016,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.9561,
+        "wall_ms": 47.1385,
+        "cpu_ms": 46.875,
+        "render_ms": 22.34270000000001,
+        "submit_ms": 24.716399999999968,
+        "ws": 11886592,
+        "private": 3149824,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.0425,
+        "wall_ms": 55.1824,
+        "cpu_ms": 46.875,
+        "render_ms": 22.906900000000007,
+        "submit_ms": 32.313599999999994,
+        "ws": 13152256,
+        "private": 3235840,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 0.3033,
+        "cpu_ms": 0.0,
+        "ws": 11706368,
+        "private": 3207168,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.4433999999999,
+        "cpu_ms": 109.375,
+        "ws": 11841536,
+        "private": 3182592,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2241.0779,
+        "cpu_ms": 15.625,
+        "ws": 11833344,
+        "private": 3182592,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "fair-baseline": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.8006000000000001,
+        "wall_ms": 102.95020000000001,
+        "cpu_ms": 109.375,
+        "render_ms": 70.65660000000001,
+        "submit_ms": 34.513399999999976,
+        "ws": 11935744,
+        "private": 2772992,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.5435,
+        "wall_ms": 311.6362,
+        "cpu_ms": 312.5,
+        "render_ms": 205.7079000000001,
+        "submit_ms": 105.82699999999994,
+        "ws": 12038144,
+        "private": 2785280,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 1.4521,
+        "wall_ms": 579.8546,
+        "cpu_ms": 578.125,
+        "render_ms": 468.8092000000001,
+        "submit_ms": 110.93640000000003,
+        "ws": 12292096,
+        "private": 3100672,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.9702,
+        "wall_ms": 481.9342,
+        "cpu_ms": 484.375,
+        "render_ms": 376.5456000000001,
+        "submit_ms": 105.28410000000005,
+        "ws": 12324864,
+        "private": 3112960,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.48250000000000004,
+        "wall_ms": 424.4518,
+        "cpu_ms": 421.875,
+        "render_ms": 313.35969999999986,
+        "submit_ms": 108.76400000000007,
+        "ws": 12341248,
+        "private": 3133440,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 84.4805,
+        "cpu_ms": 78.125,
+        "ws": 12341248,
+        "private": 3133440,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.2938000000001,
+        "cpu_ms": 328.125,
+        "ws": 12480512,
+        "private": 3133440,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2216.8304000000003,
+        "cpu_ms": 31.25,
+        "ws": 12484608,
+        "private": 3133440,
+        "pixel_hash": null
+      }
+    ]
+  },
+  "fair-final": {
+    "runs": 3,
+    "median_cases": [
+      {
+        "case": "idle",
+        "n": 120,
+        "first_frame_ms": 0.7076,
+        "wall_ms": 6.6457,
+        "cpu_ms": 0.0,
+        "render_ms": 0.011799999999999982,
+        "submit_ms": 6.613999999999997,
+        "ws": 11243520,
+        "private": 2772992,
+        "pixel_hash": "6a13f0684da11fc5"
+      },
+      {
+        "case": "normal",
+        "n": 360,
+        "first_frame_ms": 0.0832,
+        "wall_ms": 35.1571,
+        "cpu_ms": 46.875,
+        "render_ms": 12.012800000000007,
+        "submit_ms": 23.075800000000033,
+        "ws": 11964416,
+        "private": 2809856,
+        "pixel_hash": "b050ac5e597ecbc5"
+      },
+      {
+        "case": "morph",
+        "n": 360,
+        "first_frame_ms": 0.1589,
+        "wall_ms": 55.8384,
+        "cpu_ms": 46.875,
+        "render_ms": 28.391500000000025,
+        "submit_ms": 27.350899999999978,
+        "ws": 12361728,
+        "private": 3186688,
+        "pixel_hash": "99ea60dcc22c43f4"
+      },
+      {
+        "case": "wait",
+        "n": 360,
+        "first_frame_ms": 0.7786,
+        "wall_ms": 41.0008,
+        "cpu_ms": 46.875,
+        "render_ms": 19.80150000000001,
+        "submit_ms": 21.141800000000003,
+        "ws": 11886592,
+        "private": 3174400,
+        "pixel_hash": "7419dfeaffebc56c"
+      },
+      {
+        "case": "mixed",
+        "n": 360,
+        "first_frame_ms": 0.0361,
+        "wall_ms": 48.5312,
+        "cpu_ms": 46.875,
+        "render_ms": 19.72440000000001,
+        "submit_ms": 28.724599999999995,
+        "ws": 13160448,
+        "private": 3211264,
+        "pixel_hash": "37908e89e31d5cee"
+      },
+      {
+        "case": "gui_colors",
+        "n": 360,
+        "wall_ms": 0.26449999999999996,
+        "cpu_ms": 0.0,
+        "ws": 11706368,
+        "private": 3170304,
+        "pixel_hash": null
+      },
+      {
+        "case": "paced_165",
+        "n": 330,
+        "wall_ms": 2000.3476999999998,
+        "cpu_ms": 93.75,
+        "ws": 11804672,
+        "private": 3166208,
+        "pixel_hash": null
+      },
+      {
+        "case": "no_redraw_idle",
+        "n": 0,
+        "wall_ms": 2206.0459,
+        "cpu_ms": 31.25,
+        "ws": 11800576,
+        "private": 3166208,
+        "pixel_hash": null
+      }
+    ]
+  }
+}
