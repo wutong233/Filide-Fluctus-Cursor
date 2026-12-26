@@ -51,6 +51,65 @@ impl ActiveClock {
 }
 
 
+/// Below the safe input/animation update rate, rate-limit only image submission.
+#[derive(Default)]
+struct PresentationGate {
+    next: Option<(f64,Duration)>,
+    pending:bool,
+}
+impl PresentationGate {
+    fn present(&mut self,now:f64,period:Duration,active:bool,overlay:bool)->bool {
+        if !overlay {
+            *self=Self::default();
+            return false;
+        }
+        if !active {
+            // Publish the final settled pose if an active simulation tick was skipped.
+            let pending=self.pending;
+            *self=Self::default();
+            return pending;
+        }
+        if period<=Duration::from_secs_f64(1./30.) {
+            *self=Self::default();
+            return true;
+        }
+        let seconds=period.as_secs_f64();
+        match self.next {
+            Some((due,old)) if old==period => {
+                if now+0.0001<due {
+                    self.pending=true;
+                    return false;
+                }
+                let periods=((now-due)/seconds).floor().max(0.)+1.;
+                self.next=Some((due+periods*seconds,period));
+            }
+            _=>self.next=Some((now+seconds,period)),
+        }
+        self.pending=false;
+        true
+    }
+}
+
+#[cfg(test)]
+mod cadence_tests {
+    use super::*;
+    #[test]
+    fn low_display_mode_does_not_throttle_simulation_or_submit_every_update() {
+        let config=Config::default();
+        let hz=5.0;
+        let output=config.active_frame_period(hz);
+        let update=config.active_update_period(hz);
+        assert!(update.as_secs_f64()<0.05);
+        let mut gate=PresentationGate::default();
+        let count=(0..30).filter(|i|gate.present(*i as f64*update.as_secs_f64(),output,true,true)).count();
+        assert_eq!(count,5);
+        assert!(gate.present(1.0,output,false,true)); // final skipped pose is flushed
+        assert!(!gate.present(1.1,output,false,true));
+        assert!(gate.present(1.2,output,true,true)); // restart
+        assert!(!gate.present(1.21,output,true,false)); // native fallback
+        assert!(gate.present(1.22,output,true,true)); // immediate new overlay
+    }
+}
 pub struct AppRuntime {
     config: Config,
     config_watcher: ConfigWatcher,
@@ -64,6 +123,8 @@ pub struct AppRuntime {
     pacer: FramePacer,
     display_refresh: cursor_platform_win::refresh::DisplayRefresh,
     active_period: Duration,
+    output_period: Duration,
+    presentation_gate: PresentationGate,
     inertia: VisualInertia,
     heading_angle: f32,
     heading_vel: f32,
@@ -155,6 +216,8 @@ impl AppRuntime {
             pacer,
             display_refresh: Default::default(),
             active_period: Duration::from_secs_f64(1.0 / 60.0),
+            output_period: Duration::from_secs_f64(1.0/60.0),
+            presentation_gate: Default::default(),
             inertia: VisualInertia::default(),
             heading_angle: 0.0,
             heading_vel: 0.0,
@@ -476,6 +539,7 @@ impl AppRuntime {
         self.extended_hider.set_hidden(hide_extended);
 
         if self.last_mode != Some(mode) {
+            self.presentation_gate=PresentationGate::default();
             let mut mode_applied = true;
             match mode {
                 CursorDisplayMode::DynamicOverlay => {
@@ -540,6 +604,7 @@ impl AppRuntime {
                 self.last_mode = None;
             }
             let pace = self.pacer.update(now_sec, false, true);
+            self.presentation_gate=PresentationGate::default();
             self.timer.set_active(false);
             return Ok(pace);
         }
@@ -949,9 +1014,10 @@ impl AppRuntime {
 
         if pace == PaceMode::Active {
             let hz = self.display_refresh.hz_at(snap.position.x as i32, snap.position.y as i32);
-            self.active_period = self.config.active_frame_period(hz);
+            self.output_period = self.config.active_frame_period(hz);
+            self.active_period = self.config.active_update_period(hz);
         }
-        if mode == CursorDisplayMode::DynamicOverlay && pace == PaceMode::Active {
+        if self.presentation_gate.present(now_sec,self.output_period,pace==PaceMode::Active,mode==CursorDisplayMode::DynamicOverlay) {
             let mut motion_sample = MotionSample::default();
             let sample_slot = |slot: &str, u: f32| -> Option<MotionSample> {
                 let id = self.config.effective_motion_id(slot)?;
