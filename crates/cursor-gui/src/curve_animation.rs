@@ -12,6 +12,8 @@ use std::time::Duration;
 const SIDE: usize = 96;
 const HZ: f64 = 30.0;
 const RUN: f64 = 1.6;
+const CYCLE: f64 = 2.1;
+const POSES: usize = (RUN * HZ) as usize + 1;
 
 #[derive(Debug, Clone)]
 pub enum Demo {
@@ -171,6 +173,7 @@ struct Tile {
     frame: i32,
     texture: Option<egui::TextureHandle>,
     offset: f32,
+    poses: Vec<Option<(CursorKind, FrameTransform, f32)>>,
 }
 #[derive(Clone, Default)]
 struct Tiles(HashMap<egui::Id, Tile>);
@@ -178,13 +181,27 @@ fn cache_id() -> egui::Id {
     egui::Id::new("response_curve_preview_cache")
 }
 
-/// Only visible cards render. Expired cards release their small textures on subsequent GUI frames.
+fn window_visible(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        let v = i.viewport();
+        !v.minimized.unwrap_or(false)
+            && !v.close_requested()
+            && v.inner_rect.map_or(true, |r| r.is_positive())
+    })
+}
+
+/// Only visible cards render. Keep all visible entries; expired or minimized views release textures.
 pub fn prune(ctx: &egui::Context) {
     let pass = ctx.cumulative_pass_nr();
+    let visible = window_visible(ctx);
     ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Tiles>(cache_id())
-            .0
-            .retain(|_, v| pass.saturating_sub(v.seen) <= 1);
+        if visible {
+            d.get_temp_mut_or_default::<Tiles>(cache_id())
+                .0
+                .retain(|_, v| pass.saturating_sub(v.seen) <= 1);
+        } else {
+            d.remove::<Tiles>(cache_id());
+        }
     });
 }
 
@@ -199,27 +216,17 @@ pub fn show(
 ) {
     let width = ui.available_width().clamp(80., 290.);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 68.), egui::Sense::click());
-    if !ui.is_rect_visible(rect) {
+    if !ui.is_rect_visible(rect) || !window_visible(ui.ctx()) {
         return;
     }
     let now = ui.input(|i| i.time);
     let pass = ui.ctx().cumulative_pass_nr();
     let id = ui.id().with(id).with("cursor-animation");
-    let signature = format!("{demo:?}:{theme:?}:{seed:?}");
+    let signature = format!("{demo:?}:{theme:?}:{seed:?}:{}", renderer.pack_revision());
     let mut all = ui
         .ctx()
         .data_mut(|d| d.remove_temp::<Tiles>(cache_id()))
         .unwrap_or_default();
-    if all.0.len() >= 6 && !all.0.contains_key(&id) {
-        if let Some(old) = all
-            .0
-            .iter()
-            .min_by(|a, b| a.1.seen.cmp(&b.1.seen))
-            .map(|(id, _)| *id)
-        {
-            all.0.remove(&old);
-        }
-    }
     let tile = all.0.entry(id).or_insert_with(|| Tile {
         signature: signature.clone(),
         start: now,
@@ -227,21 +234,37 @@ pub fn show(
         frame: -1,
         texture: None,
         offset: 0.,
+        poses: vec![None; POSES],
     });
-    // A finite demonstration auto-plays on entry or any change, then stops; click to replay.
-    if tile.signature != signature || response.clicked() {
+    // Reuse the sampled trajectory on subsequent loops; reset it only if appearance/motion changed.
+    if tile.signature != signature {
         tile.signature = signature;
+        tile.poses.fill(None);
+        tile.start = now;
+        tile.frame = -1;
+    } else if response.clicked() {
         tile.start = now;
         tile.frame = -1;
     }
     tile.seen = pass;
-    let elapsed = (now - tile.start).clamp(0., RUN);
-    let frame = (elapsed * HZ) as i32;
+    // Keep the actual demonstration unchanged, pause briefly at the end and hide its restart
+    // with a short preview-only fade. No texture uploads during the held/fading final pose.
+    let phase = (now - tile.start).max(0.).rem_euclid(CYCLE);
+    let frame = (phase.min(RUN) * HZ) as i32;
+    let fade = if phase < 0.12 {
+        (phase / 0.12) as f32
+    } else if phase > RUN + 0.16 {
+        ((CYCLE - phase - 0.12) / 0.22).clamp(0., 1.) as f32
+    } else {
+        1.
+    };
+    let alpha = (fade * 255.0).round() as u8;
     if frame != tile.frame || tile.texture.is_none() {
         renderer.set_theme(theme);
         renderer.set_seed_color(seed);
         renderer.set_base_scale(1.32);
-        let (kind, pose, offset) = demo.pose(frame as f64 / HZ, renderer);
+        let (kind, pose, offset) = *tile.poses[frame as usize]
+            .get_or_insert_with(|| demo.pose(frame as f64 / HZ, renderer));
         if renderer.render_frame(kind, &pose).is_ok() {
             let (w, h) = renderer.frame_size();
             // Reuse the actual preview renderer (including selected packs), upload only a center tile.
@@ -292,7 +315,7 @@ pub fn show(
             tex.id(),
             img,
             egui::Rect::from_min_max(egui::pos2(0., 0.), egui::pos2(1., 1.)),
-            egui::Color32::WHITE,
+            egui::Color32::from_rgba_premultiplied(alpha, alpha, alpha, alpha),
         );
     }
     if rect.width() > 160. {
@@ -307,15 +330,13 @@ pub fn show(
         p.text(
             egui::pos2(x, rect.top() + 35.),
             egui::Align2::LEFT_TOP,
-            "动画预览 · 点击重播",
+            "自动循环 · 点击重播",
             egui::FontId::proportional(11.),
             tokens.on_surface_variant,
         );
     }
     let _ = response.on_hover_text("点击重播曲线动画");
-    if elapsed < RUN {
-        ui.ctx().request_repaint_after(Duration::from_millis(33));
-    }
+    ui.ctx().request_repaint_after(Duration::from_millis(33));
     ui.ctx().data_mut(|d| d.insert_temp(cache_id(), all));
 }
 
@@ -360,7 +381,7 @@ mod tests {
         }
     }
     #[test]
-    fn settled_visible_card_does_not_restart_after_slow_ui_refresh() {
+    fn visible_card_loops_after_slow_ui_refresh() {
         let ctx = egui::Context::default();
         let mut r = RigVectorRenderer::new(320, 320, ThemeVariant::Light).unwrap();
         let tokens = Md3Tokens::for_theme(ThemeVariant::Light, [5, 150, 105]);
@@ -392,7 +413,60 @@ mod tests {
         }
         let tiles = ctx.data(|d| d.get_temp::<Tiles>(cache_id())).unwrap();
         assert_eq!(tiles.0.len(), 1);
-        assert_eq!(tiles.0.values().next().unwrap().frame, (RUN * HZ) as i32);
+        let tile = tiles.0.values().next().unwrap();
+        assert_eq!(
+            tile.frame,
+            ((3.3_f64 - tile.start).rem_euclid(CYCLE).min(RUN) * HZ) as i32
+        );
+        assert!(tile.poses.iter().flatten().count() >= 3);
+        assert!(tile.frame < (RUN * HZ) as i32);
+    }
+    #[test]
+    fn more_than_six_visible_cards_keep_their_textures_and_minimize_releases_them() {
+        let ctx = egui::Context::default();
+        let mut r = RigVectorRenderer::new(320, 320, ThemeVariant::Light).unwrap();
+        let tokens = Md3Tokens::for_theme(ThemeVariant::Light, [5, 150, 105]);
+        for (time, minimized, count) in [(0.0, false, 8), (0.34, false, 8), (0.6, true, 0)] {
+            let mut input = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(460., 950.),
+                )),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .minimized = Some(minimized);
+            let _ = ctx.run(input, |ctx| {
+                prune(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    for i in 0..8 {
+                        show(
+                            ui,
+                            &format!("curve-{i}"),
+                            Demo::Response(MotionCurve::SpringSnappy),
+                            &mut r,
+                            ThemeVariant::Light,
+                            [5, 150, 105],
+                            tokens,
+                        );
+                    }
+                });
+            });
+            let tiles = ctx
+                .data(|d| d.get_temp::<Tiles>(cache_id()))
+                .unwrap_or_default();
+            assert_eq!(tiles.0.len(), count);
+            if time > 0.0 && !minimized {
+                assert!(tiles
+                    .0
+                    .values()
+                    .all(|t| t.start < 0.1 && t.poses.iter().flatten().count() >= 2));
+            }
+        }
     }
     #[test]
     fn curve_changes_the_actual_click_spring() {
