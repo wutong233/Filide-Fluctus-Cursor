@@ -462,7 +462,7 @@ pub struct Config {
     pub associate_ffcpack: bool,
     #[serde(default = "default_true")]
     pub associate_ffmpack: bool,
-    /// None means an old config: migrate the factory 144 Hz but preserve custom caps.
+    /// None denotes a legacy manual-cap configuration, including 144 Hz.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow_display_refresh: Option<bool>,
     pub max_fps: u32,
@@ -518,21 +518,23 @@ impl Default for Config {
 
 impl Config {
     pub fn follows_display_refresh(&self) -> bool {
-        self.follow_display_refresh.unwrap_or(self.max_fps == 144)
+        self.follow_display_refresh.unwrap_or(false)
     }
 
-    /// Manual FPS is an optional cap, not a reason to render faster than the screen.
+    /// Manual FPS retains the original cap; automatic mode uses the active monitor.
     pub fn active_frame_period(&self, screen_hz: f64) -> std::time::Duration {
         let hz = if self.follows_display_refresh() { screen_hz }
-            else { screen_hz.min(self.max_fps.max(30) as f64) };
+            else { self.max_fps.max(30) as f64 };
         std::time::Duration::from_secs_f64(1.0 / hz)
     }
 
-    /// Keep input sampling and simulation at least 30 Hz even when the reported display
-    /// mode is unusually slow. Use a whole number of simulation steps per display period.
+    /// Keep input sampling and simulation at least 60 Hz even when the reported display
+    /// mode or manual cap is slow. Use a whole number of simulation steps per output period.
     pub fn active_update_period(&self, screen_hz:f64) -> std::time::Duration {
         let present=self.active_frame_period(screen_hz);
-        let subdivisions=(present.as_secs_f64()*30.0).ceil().max(1.0);
+        let min_update=std::time::Duration::from_secs_f64(1.0/60.0);
+        if present<=min_update { return present; }
+        let subdivisions=(present.as_secs_f64()*60.0-1e-6).ceil().max(1.0);
         present.div_f64(subdivisions)
     }
 
@@ -638,20 +640,35 @@ impl Config {
 mod tests {
     #[test]
     fn monitor_refresh_migration_and_manual_cap() {
-        let factory: super::Config = serde_json::from_str(r#"{"max_fps":144}"#).unwrap();
+        let old_144: super::Config = serde_json::from_str(r#"{"max_fps":144}"#).unwrap();
+        let factory=super::Config::default();
         let old_cap: super::Config = serde_json::from_str(r#"{"max_fps":90}"#).unwrap();
         let explicit: super::Config = serde_json::from_str(r#"{"max_fps":144,"follow_display_refresh":false}"#).unwrap();
         let period = |hz| std::time::Duration::from_secs_f64(1.0/hz);
         assert_eq!(factory.active_frame_period(540.0), period(540.0));
+        assert_eq!(old_144.active_frame_period(540.0), period(144.0));
         assert_eq!(old_cap.active_frame_period(360.0), period(90.0));
-        assert_eq!(old_cap.active_frame_period(59.94), period(59.94));
+        assert_eq!(old_cap.active_frame_period(59.94), period(90.0));
+        assert_eq!(factory.active_frame_period(59.94),period(59.94));
         assert_eq!(explicit.active_frame_period(240.0), period(144.0));
         let too_low:super::Config=serde_json::from_str(r#"{"max_fps":1,"follow_display_refresh":false}"#).unwrap();
         assert_eq!(too_low.active_frame_period(165.0),period(30.0));
-        assert_eq!(explicit.active_frame_period(5.0),period(5.0));
-        assert_eq!(explicit.active_update_period(5.0),period(30.0));
-        assert_eq!(factory.active_update_period(24.0),period(48.0));
+        assert_eq!(explicit.active_frame_period(5.0),period(144.0));
+        assert_eq!(factory.active_frame_period(5.0),period(5.0));
+        assert!((factory.active_update_period(5.0).as_secs_f64()-1.0/60.0).abs()<1e-9);
+        assert!((too_low.active_update_period(165.0).as_secs_f64()-1.0/60.0).abs()<1e-9);
+        assert!((factory.active_update_period(24.0).as_secs_f64()-1.0/72.0).abs()<1e-9);
+        assert!((factory.active_update_period(32.0).as_secs_f64()-1.0/64.0).abs()<1e-9);
+        assert!((factory.active_update_period(59.94).as_secs_f64()-1.0/119.88).abs()<1e-9);
         assert_eq!(factory.active_update_period(360.0),period(360.0));
+        let mut toggled=old_cap.clone();
+        toggled.follow_display_refresh=Some(true);
+        assert_eq!(toggled.active_frame_period(360.0),period(360.0));
+        let restored:super::Config=serde_json::from_str(&serde_json::to_string(&toggled).unwrap()).unwrap();
+        assert_eq!(restored.max_fps,90);
+        let mut restored=restored;
+        restored.follow_display_refresh=Some(false);
+        assert_eq!(restored.active_frame_period(360.0),period(90.0));
     }
 
     use super::Config;
