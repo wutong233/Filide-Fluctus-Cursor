@@ -46,10 +46,13 @@ impl VisualInertia {
 
         let omega = response_speed.clamp(1.0, 38.0);
         let damping = damping_ratio.clamp(0.28, 1.2);
-        let accel =
-            (target - self.amount) * (omega * omega) - self.velocity * (2.0 * damping * omega);
-        self.velocity += accel * delta;
-        self.amount += self.velocity * delta;
+        let (steps,h)=crate::spring::spring_substeps(delta,omega);
+        for _ in 0..steps {
+            let accel =
+                (target - self.amount) * (omega * omega) - self.velocity * (2.0 * damping * omega);
+            self.velocity += accel * h;
+            self.amount += self.velocity * h;
+        }
 
         let len = self.amount.length();
         if len > 1.35 {
@@ -99,6 +102,17 @@ impl VisualInertia {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inertia_settles_after_low_rate_and_jitter() {
+        let mut i=VisualInertia::default();
+        for n in 0..200 {
+            let dt=if n%7==0 {0.05}else{1.0/32.0};
+            i.step_tuned(if n<8 {Vec2::new(900.0,0.0)}else{Vec2::ZERO},dt,38.0,1.2);
+            assert!(i.amount().is_finite());
+        }
+        assert!(i.is_settled(0.005));
+    }
 
     #[test]
     fn hotspot_remains_fixed() {

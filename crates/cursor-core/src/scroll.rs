@@ -89,10 +89,13 @@ impl ScrollSpinner {
 
         let (omega_scale, damping) = cfg.curve.spring_tuning();
         let omega = (20.0 * omega_scale).clamp(6.0, 34.0);
-        let accel = (self.target_deg - self.angle_deg) * (omega * omega)
-            - self.velocity_deg * (2.0 * damping * omega);
-        self.velocity_deg += accel * delta;
-        self.angle_deg += self.velocity_deg * delta;
+        let (steps,h)=crate::spring::spring_substeps(delta,omega);
+        for _ in 0..steps {
+            let accel = (self.target_deg - self.angle_deg) * (omega * omega)
+                - self.velocity_deg * (2.0 * damping * omega);
+            self.velocity_deg += accel * h;
+            self.angle_deg += self.velocity_deg * h;
+        }
 
         if self.is_settled() {
             self.angle_deg = 0.0;
@@ -109,6 +112,19 @@ fn wrap_deg_180(deg: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scroll_settles_after_low_rate_and_jitter() {
+        for curve in crate::MotionCurve::ALL {
+            let cfg=ScrollAnimConfig {curve,..Default::default()};
+            let mut s=ScrollSpinner::default();s.impulse(120,&cfg);
+            for n in 0..200 {
+                let dt=if n%7==0{0.05}else{1.0/32.0};
+                assert!(s.step(dt,&cfg).is_finite());
+            }
+            assert!(s.is_settled());
+        }
+    }
 
     #[test]
     fn wheel_up_and_down_rotate_opposite_directions_and_return() {
