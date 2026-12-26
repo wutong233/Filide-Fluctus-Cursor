@@ -58,7 +58,7 @@ struct PresentationGate {
     pending:bool,
 }
 impl PresentationGate {
-    fn present(&mut self,now:f64,period:Duration,active:bool,overlay:bool)->bool {
+    fn present(&mut self,now:f64,period:Duration,update:Duration,active:bool,overlay:bool)->bool {
         if !overlay {
             *self=Self::default();
             return false;
@@ -69,7 +69,7 @@ impl PresentationGate {
             *self=Self::default();
             return pending;
         }
-        if period<=Duration::from_secs_f64(1./30.) {
+        if period<=update {
             *self=Self::default();
             return true;
         }
@@ -101,13 +101,22 @@ mod cadence_tests {
         let update=config.active_update_period(hz);
         assert!(update.as_secs_f64()<0.05);
         let mut gate=PresentationGate::default();
-        let count=(0..30).filter(|i|gate.present(*i as f64*update.as_secs_f64(),output,true,true)).count();
+        let count=(0..60).filter(|i|gate.present(*i as f64*update.as_secs_f64(),output,update,true,true)).count();
         assert_eq!(count,5);
-        assert!(gate.present(1.0,output,false,true)); // final skipped pose is flushed
-        assert!(!gate.present(1.1,output,false,true));
-        assert!(gate.present(1.2,output,true,true)); // restart
-        assert!(!gate.present(1.21,output,true,false)); // native fallback
-        assert!(gate.present(1.22,output,true,true)); // immediate new overlay
+        assert!(gate.present(1.0,output,update,false,true)); // final skipped pose is flushed
+        assert!(!gate.present(1.1,output,update,false,true));
+        assert!(gate.present(1.2,output,update,true,true)); // restart
+        assert!(!gate.present(1.21,output,update,true,false)); // native fallback
+        assert!(gate.present(1.22,output,update,true,true)); // immediate new overlay
+        for hz in [30.0,32.0,59.94,144.0] {
+            let output=config.active_frame_period(hz);
+            let update=config.active_update_period(hz);
+            let steps=(1.0/update.as_secs_f64()).round() as usize;
+            let mut gate=PresentationGate::default();
+            let count=(0..steps).filter(|i|gate.present(*i as f64*update.as_secs_f64(),output,update,true,true)).count();
+            assert!((count as f64-hz).abs()<1.1);
+            assert!(update.as_secs_f64() <= 1.0/60.0+1e-9);
+        }
     }
 }
 pub struct AppRuntime {
@@ -669,10 +678,10 @@ impl AppRuntime {
             let delta_ang = wrap_angle(target_angle - self.heading_angle);
             let (omega_scale, damping) = self.config.inertia.curve.spring_tuning();
             let omega = (self.config.inertia.response_speed * omega_scale).clamp(4.0, 32.0);
-            let dt_c = dt.clamp(0.0, 0.05);
-            let accel = delta_ang * (omega * omega) - self.heading_vel * (2.0 * damping * omega);
-            self.heading_vel += accel * dt_c;
-            self.heading_angle = wrap_angle(self.heading_angle + self.heading_vel * dt_c);
+            let mut heading = Spring1D { value: 0.0, velocity: self.heading_vel };
+            let offset = heading.step(delta_ang, dt, omega, damping);
+            self.heading_vel = heading.velocity;
+            self.heading_angle = wrap_angle(self.heading_angle + offset);
         } else {
             self.heading_angle = 0.0;
             self.heading_vel = 0.0;
@@ -1017,7 +1026,7 @@ impl AppRuntime {
             self.output_period = self.config.active_frame_period(hz);
             self.active_period = self.config.active_update_period(hz);
         }
-        if self.presentation_gate.present(now_sec,self.output_period,pace==PaceMode::Active,mode==CursorDisplayMode::DynamicOverlay) {
+        if self.presentation_gate.present(now_sec,self.output_period,self.active_period,pace==PaceMode::Active,mode==CursorDisplayMode::DynamicOverlay) {
             let mut motion_sample = MotionSample::default();
             let sample_slot = |slot: &str, u: f32| -> Option<MotionSample> {
                 let id = self.config.effective_motion_id(slot)?;
